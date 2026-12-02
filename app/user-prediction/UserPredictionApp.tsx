@@ -1,97 +1,49 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Navigation } from "@/components/Navigation";
-import { EnhancedResultsDisplay } from "@/components/EnhancedResultsDisplay";
+import { useState } from "react";
+import { Alert } from "@/components/ui/Alert";
+import { Card } from "@/components/ui/Card";
+import { calculateBmi } from "@/lib/bmi";
 import { predictHome } from "@/lib/api";
+import type { RiskLevel } from "@/lib/risk";
+import { INITIAL_FORM_DATA, STEP_LABELS } from "./constants";
+import { AnalyzingState } from "./components/AnalyzingState";
+import { LifestyleStep } from "./components/LifestyleStep";
+import { MedicalStep } from "./components/MedicalStep";
+import { PersonalStep } from "./components/PersonalStep";
+import { ProgressStepper } from "./components/ProgressStepper";
+import { UserResultsView } from "./components/UserResultsView";
+import type { PredictionResults, UpdateField, UserFormData } from "./types";
 
-// Types
-interface UserFormData {
-  sex: number;
-  age: number;
-  height: number; // height in meters
-  weight: number; // weight in kg
-  genhlth: number;
-  highBP: number;
-  highChol: number;
-  cholCheck: number;
-  stroke: number;
-  heartDis: number;
-  diffWalk: number;
-  smoker: number;
-  physAct: number;
-  fruits: number;
-  veggies: number;
-  hvyAlcohol: number;
-  mentHlth: number;
-  physHlth: number;
-}
+type Step = 1 | 2 | 3;
 
-interface PredictionResults {
-  probability: number;
-  riskLevel: "low" | "medium" | "high";
-  impacts: Array<{ feature: string; impact: number }>;
-  aiAdvice: string; // Add AI advice from backend
-  insights: {
-    topRisks: string[];
-    protectiveFactors: string[];
-    recommendations: string[];
-  };
+function toRiskLevel(probability: number): RiskLevel {
+  if (probability > 0.7) return "high";
+  if (probability > 0.4) return "medium";
+  return "low";
 }
 
 export default function UserPredictionApp() {
-  const [step, setStep] = useState(1);
-  const [formData, setFormData] = useState<UserFormData>({
-    sex: 1,
-    age: 5,
-    height: 1.70, // height in meters
-    weight: 70, // weight in kg
-    genhlth: 3,
-    highBP: 0,
-    highChol: 0,
-    cholCheck: 1,
-    stroke: 0,
-    heartDis: 0,
-    diffWalk: 0,
-    smoker: 0,
-    physAct: 1,
-    fruits: 1,
-    veggies: 1,
-    hvyAlcohol: 0,
-    mentHlth: 0,
-    physHlth: 0,
-  });
-
-  // Calculate BMI from height and weight
-  const calculateBMI = (height: number, weight: number): number => {
-    if (height <= 0 || weight <= 0) return 0;
-    return Number((weight / (height * height)).toFixed(1));
-  };
-
-  const currentBMI = calculateBMI(formData.height, formData.weight);
+  const [step, setStep] = useState<Step>(1);
+  const [formData, setFormData] = useState<UserFormData>(INITIAL_FORM_DATA);
   const [results, setResults] = useState<PredictionResults | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Scroll to top when results are displayed
-  useEffect(() => {
-    if (results && step === 4) {
-      window.scrollTo(0, 0);
-    }
-  }, [results, step]);
-
-  const updateField = (field: keyof UserFormData, value: number) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
+  const updateField: UpdateField = (field, value) => {
+    setFormData((previous) => ({ ...previous, [field]: value }));
   };
 
   const handleSubmit = async () => {
     setIsAnalyzing(true);
+    setErrorMessage(null);
+
     try {
-      // Map form data to backend API format
-      const apiData = {
+      const response = await predictHome({
         HighBP: formData.highBP,
         HighChol: formData.highChol,
         CholCheck: formData.cholCheck,
-        BMI: calculateBMI(formData.height, formData.weight), // Calculate BMI
+        BMI: calculateBmi(formData.height, formData.weight),
         Smoker: formData.smoker,
         Stroke: formData.stroke,
         HeartDiseaseorAttack: formData.heartDis,
@@ -105,528 +57,74 @@ export default function UserPredictionApp() {
         DiffWalk: formData.diffWalk,
         Sex: formData.sex,
         Age: formData.age,
-      };
+      });
 
-      // Call backend API
-      const response = await predictHome(apiData);
-      
-      // Parse SHAP impacts from backend
-      const impacts = response.impacts || [];
-      
-      // Convert probability to decimal (backend returns percentage)
       const probability = response.probability / 100;
-      
-      const results: PredictionResults = {
-        probability: probability,
-        riskLevel: probability > 0.7 ? "high" : probability > 0.4 ? "medium" : "low",
-        impacts: impacts,
-        aiAdvice: response.ai_advice || "", // Store the actual AI advice from backend
-        insights: {
-          topRisks: impacts
-            .filter(i => i.impact > 0)
-            .slice(0, 3)
-            .map(i => `${i.feature}: +${i.impact.toFixed(1)}%`),
-          protectiveFactors: impacts
-            .filter(i => i.impact < 0)
-            .slice(0, 3)
-            .map(i => `${i.feature}: ${i.impact.toFixed(1)}%`),
-          recommendations: generateRecommendations(response.ai_advice)
-        }
-      };
-      
-      setResults(results);
-      setStep(4);
+
+      setResults({
+        probability,
+        riskLevel: toRiskLevel(probability),
+        impacts: response.impacts || [],
+        aiAdvice: response.ai_advice || "",
+      });
     } catch (error) {
-      console.error('Prediction error:', error);
-      alert('Analysis error. Please check backend connection.');
+      console.error("Prediction error:", error);
+      setErrorMessage("We could not analyze your answers. Check that the backend is running, then try again.");
     } finally {
       setIsAnalyzing(false);
     }
   };
 
-  const generateRecommendations = (aiAdvice: string): string[] => {
-    // Parse AI advice to extract recommendations
-    const lines = aiAdvice.split('\n').filter(line => line.trim().length > 0);
-    return lines.slice(0, 5);
-  };
-
-  const generateInsights = (data: UserFormData) => {
-    const topRisks = [];
-    const protective = [];
-    const recommendations = [];
-    
-    const calculatedBMI = calculateBMI(data.height, data.weight);
-
-    if (data.highBP === 1) {
-      topRisks.push("High blood pressure");
-      recommendations.push("Monitor blood pressure regularly and consult with doctor");
-    }
-    if (data.highChol === 1) {
-      topRisks.push("High cholesterol");
-      recommendations.push("Reduce saturated fats in diet");
-    }
-    if (calculatedBMI > 30) {
-      topRisks.push("High BMI (overweight/obese)");
-      recommendations.push("Create healthy weight loss plan with nutrition expert");
-    }
-    if (data.physAct === 1) protective.push("Regular physical activity");
-    if (data.fruits === 1) protective.push("Daily fruit consumption");
-    if (data.veggies === 1) protective.push("Daily vegetable consumption");
-    
-    if (topRisks.length === 0) {
-      recommendations.push("Maintain current healthy lifestyle");
-    }
-
-    return { topRisks, protectiveFactors: protective, recommendations };
+  const restartAssessment = () => {
+    setResults(null);
+    setStep(1);
   };
 
   if (results) {
-    return <UserResultsView results={results} onReset={() => { setResults(null); setStep(1); }} />;
+    return <UserResultsView results={results} onReset={restartAssessment} />;
   }
 
   if (isAnalyzing) {
-    return <AnalyzingScreen />;
+    return <AnalyzingState />;
   }
 
   return (
-    <div className="min-h-screen bg-white">
-      <Navigation />
-      <div className="max-w-4xl mx-auto py-12 px-4">
-        {/* Progress Bar */}
-        <ProgressBar currentStep={step} totalSteps={3} />
+    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+      <header className="mb-8">
+        <p className="text-sm font-semibold text-blue-700">Home screening</p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Check your diabetes risk</h1>
+        <p className="mt-3 text-slate-600">
+          Answer three short sections. You can go back at any time to change an answer.
+        </p>
+      </header>
 
-        {/* Step Content */}
-        <div className="mt-8">
-          {step === 1 && <Step1Personal formData={formData} updateField={updateField} onNext={() => setStep(2)} />}
-          {step === 2 && <Step2Medical formData={formData} updateField={updateField} onNext={() => setStep(3)} onBack={() => setStep(1)} />}
-          {step === 3 && <Step3Lifestyle formData={formData} updateField={updateField} onBack={() => setStep(2)} onSubmit={handleSubmit} />}
-        </div>
-      </div>
-    </div>
-  );
-}
+      <Card className="p-6 sm:p-8">
+        <ProgressStepper steps={STEP_LABELS} currentStep={step} />
 
-// Progress Bar Component
-function ProgressBar({ currentStep, totalSteps }: { currentStep: number; totalSteps: number }) {
-  const progress = (currentStep / totalSteps) * 100;
-  
-  return (
-    <div className="relative">
-      <div className="flex justify-between mb-2">
-        {[1, 2, 3].map(step => (
-          <div key={step} className="flex flex-col items-center">
-            <div className={`w-8 sm:w-10 lg:w-12 h-8 sm:h-10 lg:h-12 rounded-full flex items-center justify-center font-bold text-sm sm:text-base lg:text-lg transition-all duration-300 ${
-              currentStep >= step 
-                ? 'bg-blue-600 text-white shadow-md' 
-                : 'bg-gray-200 text-gray-400'
-            }`}>
-              {step}
-            </div>
-            <span className={`text-xs mt-1 sm:mt-2 font-medium ${currentStep >= step ? 'text-blue-600' : 'text-gray-400'}`}>
-              {step === 1 ? 'Personal' : step === 2 ? 'Medical' : 'Lifestyle'}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="h-1.5 sm:h-2 bg-gray-200 rounded-full overflow-hidden">
-        <div 
-          className="h-full bg-blue-600 transition-all duration-500"
-          style={{ width: `${progress}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-// Step 1: Personal Info
-function Step1Personal({ formData, updateField, onNext }: any) {
-  return (
-    <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 sm:p-6 lg:p-8 animate-fadeIn">
-      <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-4 sm:mb-6">
-        👤 Personal Information
-      </h2>
-      
-      <div className="space-y-4 sm:space-y-6">
-        {/* Gender */}
-        <div className="group">
-          <label className="block text-sm font-semibold text-gray-700 mb-2 sm:mb-3">Gender</label>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {[
-              { value: 0, label: '👩 Female' },
-              { value: 1, label: '👨 Male' }
-            ].map(option => (
-              <button
-                key={option.value}
-                onClick={() => updateField('sex', option.value)}
-                className={`p-3 sm:p-4 rounded-lg font-semibold text-sm sm:text-base lg:text-lg transition-colors duration-150 ${
-                  formData.sex === option.value
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Age Slider */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2 sm:mb-3">
-            Age Group: <span className="text-blue-600 text-lg sm:text-xl">{
-              formData.age === 1 ? "18-24" :
-              formData.age === 2 ? "25-29" :
-              formData.age === 3 ? "30-34" :
-              formData.age === 4 ? "35-39" :
-              formData.age === 5 ? "40-44" :
-              formData.age === 6 ? "45-49" :
-              formData.age === 7 ? "50-54" :
-              formData.age === 8 ? "55-59" :
-              formData.age === 9 ? "60-64" :
-              formData.age === 10 ? "65-69" :
-              formData.age === 11 ? "70-74" :
-              formData.age === 12 ? "75-79" : 
-              formData.age === 13 ? "80+" : ""
-            }</span>
-          </label>
-          <input
-            type="range"
-            min="1"
-            max="13"
-            value={formData.age}
-            onChange={(e) => updateField('age', parseInt(e.target.value))}
-            className="w-full h-2 sm:h-3 bg-gradient-to-r from-green-400 via-yellow-400 to-red-400 rounded-lg appearance-none cursor-pointer slider"
-          />
-        </div>
-
-        {/* Height and Weight */}
-        <div className="space-y-4 sm:space-y-6">
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2 sm:mb-3">
-              Height (meters): <span className="text-blue-600 text-lg sm:text-xl">{formData.height.toFixed(2)}m</span>
-            </label>
-            <input
-              type="range"
-              min="1.0"
-              max="2.2"
-              step="0.01"
-              value={formData.height}
-              onChange={(e) => updateField('height', parseFloat(e.target.value))}
-              className="w-full h-2 sm:h-3 bg-gradient-to-r from-blue-400 to-purple-400 rounded-lg appearance-none cursor-pointer"
+        <div key={step} className="animate-fade-in-up">
+          {step === 1 && (
+            <PersonalStep formData={formData} updateField={updateField} onNext={() => setStep(2)} />
+          )}
+          {step === 2 && (
+            <MedicalStep
+              formData={formData}
+              updateField={updateField}
+              onNext={() => setStep(3)}
+              onBack={() => setStep(1)}
             />
-            <div className="flex justify-between text-xs text-gray-500 mt-1">
-              <span>1.0m</span>
-              <span>2.2m</span>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2 sm:mb-3">
-              Weight (kg): <span className="text-blue-600 text-lg sm:text-xl">{formData.weight}kg</span>
-            </label>
-            <input
-              type="range"
-              min="30"
-              max="150"
-              step="1"
-              value={formData.weight}
-              onChange={(e) => updateField('weight', parseInt(e.target.value))}
-              className="w-full h-2 sm:h-3 bg-gradient-to-r from-green-400 to-yellow-400 rounded-lg appearance-none cursor-pointer"
+          )}
+          {step === 3 && (
+            <LifestyleStep
+              formData={formData}
+              updateField={updateField}
+              onBack={() => setStep(2)}
+              onSubmit={handleSubmit}
             />
-            <div className="flex justify-between text-xs text-gray-500 mt-1">
-              <span>30kg</span>
-              <span>150kg</span>
-            </div>
-          </div>
-
-          {/* BMI Display */}
-          <div className="p-3 sm:p-4 bg-gradient-to-r from-emerald-50 to-red-50 rounded-lg border border-emerald-200">
-            <p className="text-sm sm:text-base font-semibold text-gray-700 text-center">
-              BMI: <span className={`text-lg sm:text-xl font-bold ${
-                formData.weight / (formData.height * formData.height) < 18.5 ? 'text-blue-600' :
-                formData.weight / (formData.height * formData.height) < 25 ? 'text-green-600' :
-                formData.weight / (formData.height * formData.height) < 30 ? 'text-yellow-600' :
-                'text-red-600'
-              }`}>{(formData.weight / (formData.height * formData.height)).toFixed(2)}</span>
-              <span className="text-gray-500 ml-2">
-                {formData.weight / (formData.height * formData.height) < 18.5 ? '(Underweight)' :
-                 formData.weight / (formData.height * formData.height) < 25 ? '(Normal)' :
-                 formData.weight / (formData.height * formData.height) < 30 ? '(Overweight)' :
-                 '(Obese)'}
-              </span>
-            </p>
-          </div>
+          )}
         </div>
 
-        {/* Health Status */}
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2 sm:mb-3">General Health</label>
-          <div className="grid grid-cols-5 gap-1 sm:gap-2">
-            {[1, 2, 3, 4, 5].map(level => (
-              <button
-                key={level}
-                onClick={() => updateField('genhlth', level)}
-                className={`p-2 sm:p-3 rounded-lg font-medium text-xs sm:text-sm transition-colors duration-150 ${
-                  formData.genhlth === level
-                    ? level === 1 ? 'bg-green-600 text-white shadow-md' :
-                      level === 2 ? 'bg-green-500 text-white shadow-md' :
-                      level === 3 ? 'bg-yellow-500 text-white shadow-md' :
-                      level === 4 ? 'bg-orange-600 text-white shadow-md' :
-                      'bg-red-600 text-white shadow-md'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                }`}
-              >
-                <span className="text-lg sm:text-xl">{level === 1 ? '😊' : level === 2 ? '🙂' : level === 3 ? '😐' : level === 4 ? '😟' : '😞'}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex justify-between text-xs text-gray-500 mt-2">
-            <span className="hidden sm:inline">Excellent</span>
-            <span>Poor</span>
-          </div>
-        </div>
-      </div>
-
-      <button
-        onClick={onNext}
-        className="w-full mt-6 sm:mt-8 bg-blue-600 text-white py-3 sm:py-4 rounded-lg font-bold text-base sm:text-lg shadow-md hover:bg-blue-700 transition-colors min-h-[48px] sm:min-h-[56px]"
-      >
-        Next →
-      </button>
-    </div>
-  );
-}
-
-// Step 2: Medical History
-function Step2Medical({ formData, updateField, onNext, onBack }: any) {
-  const Toggle = ({ label, field, icon }: any) => (
-    <div className="bg-gray-50 rounded-xl p-3 sm:p-4 hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <span className="text-xl sm:text-2xl">{icon}</span>
-          <span className="font-medium text-gray-700 text-sm sm:text-base">{label}</span>
-        </div>
-        <button
-          onClick={() => updateField(field, formData[field] === 1 ? 0 : 1)}
-          className={`relative w-14 sm:w-16 h-6 sm:h-8 rounded-full transition-colors duration-150 ${
-            formData[field] === 1 ? 'bg-red-600' : 'bg-gray-300'
-          }`}
-        >
-          <div className={`absolute top-0.5 sm:top-1 w-5 sm:w-6 h-5 sm:h-6 bg-white rounded-full shadow-md transition-transform duration-150 ${
-            formData[field] === 1 ? 'translate-x-7 sm:translate-x-9' : 'translate-x-0.5 sm:translate-x-1'
-          }`} />
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 sm:p-6 lg:p-8 animate-fadeIn">
-      <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-4 sm:mb-6">
-        🏥 Medical History
-      </h2>
-      
-      <div className="space-y-3 sm:space-y-4">
-        <Toggle label="High Blood Pressure" field="highBP" icon="❤️" />
-        <Toggle label="High Cholesterol" field="highChol" icon="🧪" />
-        <Toggle label="Cholesterol Checked (last 5 years)" field="cholCheck" icon="📋" />
-        <Toggle label="History of Stroke" field="stroke" icon="🧠" />
-        <Toggle label="Heart Disease" field="heartDis" icon="💔" />
-        <Toggle label="Difficulty Walking/Climbing Stairs" field="diffWalk" icon="🚶" />
-      </div>
-
-      <div className="flex gap-3 sm:gap-4 mt-6 sm:mt-8">
-        <button
-          onClick={onBack}
-          className="flex-1 bg-gray-200 text-gray-700 py-3 sm:py-4 rounded-lg font-bold text-base sm:text-lg hover:bg-gray-300 transition-colors min-h-[48px] sm:min-h-[56px]"
-        >
-          ← Back
-        </button>
-        <button
-          onClick={onNext}
-          className="flex-1 bg-blue-600 text-white py-3 sm:py-4 rounded-lg font-bold text-base sm:text-lg shadow-md hover:bg-blue-700 transition-colors min-h-[48px] sm:min-h-[56px]"
-        >
-          Next →
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// Step 3: Lifestyle
-function Step3Lifestyle({ formData, updateField, onBack, onSubmit }: any) {
-  const Toggle = ({ label, field, icon, goodValue = 1 }: any) => (
-    <div className="bg-gray-50 rounded-xl p-3 sm:p-4 hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <span className="text-xl sm:text-2xl">{icon}</span>
-          <span className="font-medium text-gray-700 text-sm sm:text-base">{label}</span>
-        </div>
-        <button
-          onClick={() => updateField(field, formData[field] === goodValue ? (goodValue === 1 ? 0 : 1) : goodValue)}
-          className={`relative w-14 sm:w-16 h-6 sm:h-8 rounded-full transition-colors duration-150 ${
-            formData[field] === goodValue 
-              ? 'bg-green-600' 
-              : 'bg-red-600'
-          }`}
-        >
-          <div className={`absolute top-0.5 sm:top-1 w-5 sm:w-6 h-5 sm:h-6 bg-white rounded-full shadow-md transition-transform duration-150 ${
-            formData[field] === goodValue ? 'translate-x-7 sm:translate-x-9' : 'translate-x-0.5 sm:translate-x-1'
-          }`} />
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="bg-white rounded-lg shadow-md border border-gray-200 p-4 sm:p-6 lg:p-8 animate-fadeIn">
-      <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-4 sm:mb-6">
-        🥗 Lifestyle & Habits
-      </h2>
-      
-      <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6">
-        <Toggle label="Smoker (>100 cigarettes in lifetime)" field="smoker" icon="🚬" goodValue={0} />
-        <Toggle label="Physical Activity (last 30 days)" field="physAct" icon="🏃" />
-        <Toggle label="Daily Fruit Consumption" field="fruits" icon="🍎" />
-        <Toggle label="Daily Vegetable Consumption" field="veggies" icon="🥬" />
-        <Toggle label="Heavy Alcohol Consumption" field="hvyAlcohol" icon="🍺" goodValue={0} />
-      </div>
-
-      <div className="space-y-4 mb-6 sm:mb-8">
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">
-            Poor Mental Health Days (last 30 days): <span className="text-blue-600 text-sm sm:text-base font-bold">{formData.mentHlth}</span>
-          </label>
-          <div className="relative h-8 flex items-center">
-            <input
-              type="range"
-              min="0"
-              max="30"
-              value={formData.mentHlth}
-              onChange={(e) => updateField('mentHlth', parseInt(e.target.value))}
-              className="absolute inset-0 w-full h-2 sm:h-3 bg-gradient-to-r from-purple-200 to-pink-200 rounded-lg appearance-none cursor-pointer z-10"
-              style={{ marginTop: '0.75rem' }}
-            />
-            {/* Visual line indicator - background */}
-            <div className="absolute inset-0 h-2 sm:h-3 bg-gradient-to-r from-purple-200 to-pink-200 rounded-lg pointer-events-none" 
-                 style={{ marginTop: '0.75rem' }} />
-            {/* Visual line indicator - fill */}
-            <div className="absolute top-0 left-0 h-2 sm:h-3 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg pointer-events-none transition-all duration-300" 
-                 style={{ 
-                   width: `${(formData.mentHlth / 30) * 100}%`,
-                   marginTop: '0.75rem'
-                 }} />
-            {/* Day markers */}
-            <div className="absolute -bottom-4 left-0 right-0 flex justify-between text-xs text-gray-500">
-              <span>0</span>
-              <span>15</span>
-              <span>30</span>
-            </div>
-          </div>
-          <div className="mt-6 text-xs text-gray-600">
-            {formData.mentHlth === 0 ? '✅ Excellent! No days' :
-             formData.mentHlth <= 7 ? '🟡 Good' :
-             formData.mentHlth <= 14 ? '🟠 Average' :
-             '🔴 Needs attention'}
-          </div>
-        </div>
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">
-            Poor Physical Health Days (last 30 days): <span className="text-blue-600 text-sm sm:text-base font-bold">{formData.physHlth}</span>
-          </label>
-          <div className="relative h-8 flex items-center">
-            <input
-              type="range"
-              min="0"
-              max="30"
-              value={formData.physHlth}
-              onChange={(e) => updateField('physHlth', parseInt(e.target.value))}
-              className="absolute inset-0 w-full h-2 sm:h-3 bg-gradient-to-r from-orange-200 to-red-200 rounded-lg appearance-none cursor-pointer z-10"
-              style={{ marginTop: '0.75rem' }}
-            />
-            {/* Visual line indicator - background */}
-            <div className="absolute inset-0 h-2 sm:h-3 bg-gradient-to-r from-orange-200 to-red-200 rounded-lg pointer-events-none" 
-                 style={{ marginTop: '0.75rem' }} />
-            {/* Visual line indicator - fill */}
-            <div className="absolute top-0 left-0 h-2 sm:h-3 bg-gradient-to-r from-orange-500 to-red-500 rounded-lg pointer-events-none transition-all duration-300" 
-                 style={{ 
-                   width: `${(formData.physHlth / 30) * 100}%`,
-                   marginTop: '0.75rem'
-                 }} />
-            {/* Day markers */}
-            <div className="absolute -bottom-4 left-0 right-0 flex justify-between text-xs text-gray-500">
-              <span>0</span>
-              <span>15</span>
-              <span>30</span>
-            </div>
-          </div>
-          <div className="mt-6 text-xs text-gray-600">
-            {formData.physHlth === 0 ? '✅ Excellent! No days' :
-             formData.physHlth <= 7 ? '🟡 Good' :
-             formData.physHlth <= 14 ? '🟠 Average' :
-             '🔴 Needs attention'}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex gap-3 sm:gap-4">
-        <button
-          onClick={onBack}
-          className="flex-1 bg-gray-200 text-gray-700 py-3 sm:py-4 rounded-lg font-bold text-base sm:text-lg hover:bg-gray-300 transition-colors min-h-[48px] sm:min-h-[56px]"
-        >
-          ← Back
-        </button>
-        <button
-          onClick={onSubmit}
-          className="flex-1 bg-blue-600 text-white py-3 sm:py-4 rounded-lg font-bold text-base sm:text-lg shadow-md hover:bg-blue-700 transition-colors min-h-[48px] sm:min-h-[56px]"
-        >
-          🔍 Analyze Risk
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// Analyzing Screen
-function AnalyzingScreen() {
-  return (
-    <div className="min-h-screen bg-white flex items-center justify-center">
-      <div className="text-center">
-        <div className="relative w-32 h-32 mx-auto mb-8">
-          <div className="absolute inset-0 bg-blue-600 rounded-full animate-ping opacity-30" />
-          <div className="absolute inset-0 border-4 border-blue-600 rounded-full animate-spin" style={{ borderTopColor: 'transparent' }} />
-          <div className="absolute inset-4 bg-white rounded-full flex items-center justify-center">
-            <span className="text-4xl">🧬</span>
-          </div>
-        </div>
-        <h3 className="text-2xl font-bold text-gray-900 mb-2">Analyzing data...</h3>
-        <p className="text-gray-600">AI is processing your information</p>
-      </div>
-    </div>
-  );
-}
-
-// User Results View - wrapper that adapts the enhanced display for user mode
-function UserResultsView({ results, onReset }: { results: PredictionResults; onReset: () => void }) {
-  // Transform internal results format to enhanced display format
-  const transformedResults = {
-    probability: results.probability,
-    conclusion: results.riskLevel === "high" ? "DƯƠNG TÍNH" : "ÂM TÍNH",
-    riskLevel: results.riskLevel,
-    impacts: results.impacts,
-    aiAdvice: results.aiAdvice || "Không có lời khuyên từ AI. Vui lòng thử lại.", // Use actual AI advice from backend
-  };
-
-  return (
-    <div className="min-h-screen bg-white py-12 px-4">
-      <Navigation />
-      <div className="max-w-7xl mx-auto">
-        <EnhancedResultsDisplay 
-          results={transformedResults}
-          onReset={onReset}
-          isDoctorMode={false}
-        />
-      </div>
+        {errorMessage && <Alert className="mt-6">{errorMessage}</Alert>}
+      </Card>
     </div>
   );
 }
