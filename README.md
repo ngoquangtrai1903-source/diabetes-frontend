@@ -59,7 +59,7 @@ Mỗi kết quả đi kèm biểu đồ giải thích các yếu tố tác độ
 | Thành phần | Công nghệ |
 | --- | --- |
 | Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, lucide-react |
-| Backend | FastAPI, Uvicorn, joblib, SHAP |
+| Backend | FastAPI, joblib, SHAP (dự án riêng, triển khai trên Render) |
 | Công cụ | pnpm, ESLint |
 | Triển khai | Vercel (frontend) |
 
@@ -89,16 +89,14 @@ Mỗi kết quả đi kèm biểu đồ giải thích các yếu tố tác độ
 │   ├── risk.ts               # Ngưỡng và kiểu hiển thị mức rủi ro
 │   └── cn.ts                 # Tiện ích ghép class
 ├── public/                   # Ảnh và báo cáo HTML tĩnh
-├── docs/                     # Tài liệu cài đặt và gỡ lỗi backend
-└── backend_fixed.py          # Backend FastAPI (mô hình ML và SHAP)
+└── docs/                     # Tài liệu tích hợp và gỡ lỗi backend
 ```
 
 ## Yêu cầu
 
 - Node.js 20.9 trở lên
 - [pnpm](https://pnpm.io/) (dự án có `pnpm-lock.yaml`)
-- Python 3 với các thư viện được import ở đầu `backend_fixed.py`
-- File mô hình đã huấn luyện (`.pkl`). File này không có trong repository hiện tại.
+- Một backend API đang hoạt động. Backend được triển khai trên Render và nằm trong dự án riêng, không thuộc repository này.
 
 ## Cài đặt và chạy
 
@@ -118,7 +116,7 @@ pnpm install
 Tạo file `.env.local` ở thư mục gốc:
 
 ```bash
-NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_API_URL=https://<ten-service>.onrender.com
 ```
 
 Khởi động server phát triển:
@@ -129,27 +127,28 @@ pnpm dev
 
 Mở [http://localhost:3000](http://localhost:3000) trên trình duyệt.
 
-### 3. Chạy backend
+### 3. Kiểm tra kết nối backend
+
+Frontend gọi backend qua `NEXT_PUBLIC_API_URL`. Để kiểm tra backend đang hoạt động, mở `https://<ten-service>.onrender.com/health` trên trình duyệt hoặc chạy:
 
 ```bash
-pip install fastapi uvicorn joblib shap
-python backend_fixed.py
+curl https://<ten-service>.onrender.com/health
 ```
 
-Backend lắng nghe tại `http://localhost:8000`. Kiểm tra hoạt động bằng `GET /health`.
-
-> **Quan trọng:** `backend_fixed.py` hiện tải mô hình từ đường dẫn tuyệt đối trên Windows (`D:\laptrinhpython\Final\...`). Hãy đổi các đường dẫn này thành thư mục chứa file `.pkl` trên máy của bạn trước khi chạy.
+> Nếu backend trên Render đang ở trạng thái ngủ, yêu cầu đầu tiên có thể mất thêm thời gian khởi động.
 
 ## Biến môi trường
 
 | Biến | Bắt buộc | Mô tả |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | Có | URL của backend, ví dụ `http://localhost:8000`. |
+| `NEXT_PUBLIC_API_URL` | Có | URL của backend đã triển khai, ví dụ `https://<ten-service>.onrender.com`. |
 | `NEXT_PUBLIC_NGROK_API_URL` | Không | Nếu được đặt, sẽ ghi đè `NEXT_PUBLIC_API_URL`. Hữu ích khi backend được public qua ngrok. |
 
 Biến có prefix `NEXT_PUBLIC_` được đưa vào mã phía trình duyệt, vì vậy không đặt bí mật (secret) vào đây.
 
 ## API backend
+
+Backend là dịch vụ riêng, được triển khai trên Render. Frontend chỉ gọi các endpoint sau:
 
 | Method | Endpoint | Mô tả |
 | --- | --- | --- |
@@ -213,7 +212,7 @@ Ngưỡng được định nghĩa trong `app/user-prediction/UserPredictionApp.t
 
 **Frontend (Vercel):** import repository vào Vercel, đặt `NEXT_PUBLIC_API_URL` trỏ tới backend đã được public qua HTTPS, rồi deploy.
 
-**Backend:** chạy `backend_fixed.py` trên máy chủ Python có địa chỉ công khai. Hiện tại CORS cho phép mọi nguồn (`allow_origins=["*"]`). Hãy giới hạn danh sách này về đúng domain frontend trước khi đưa vào sử dụng thực tế.
+**Backend:** đã được triển khai trên Render từ dự án riêng. Đảm bảo backend cho phép CORS từ domain của frontend, và không mở cho mọi nguồn (`*`) khi đưa vào sử dụng thực tế.
 
 ## Lưu ý an toàn và y khoa
 
