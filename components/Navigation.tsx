@@ -1,91 +1,81 @@
-'use client';
+"use client";
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { Menu, X } from "lucide-react";
+import { Logo } from "@/components/ui/Logo";
+import { cn } from "@/lib/cn";
+
+const NAV_ITEMS = [
+  { href: "/", label: "Home" },
+  { href: "/user-prediction", label: "Risk Check" },
+  { href: "/doctor", label: "Doctor Portal" },
+  { href: "/about", label: "About" },
+];
 
 export function Navigation() {
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-  const isActive = (path: string) => {
-    if (!mounted) return false;
-    return pathname === path;
-  };
-
-  // Render placeholder during SSR to avoid hydration mismatch
-  const navLinks = (
-    <div className="flex items-center gap-1 overflow-x-auto">
-      <Link
-        href="/"
-        className={`px-2 sm:px-4 py-2 rounded-md font-medium transition-all duration-150 whitespace-nowrap text-sm sm:text-base ${
-          isActive('/')
-            ? 'bg-blue-600 text-white shadow-sm'
-            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-        }`}
-      >
-        Home
-      </Link>
-
-      <Link
-        href="/user-prediction"
-        className={`px-2 sm:px-4 py-2 rounded-md font-medium transition-all duration-150 whitespace-nowrap text-sm sm:text-base ${
-          isActive('/user-prediction')
-            ? 'bg-blue-600 text-white shadow-sm'
-            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-        }`}
-      >
-        <span className="hidden sm:inline">User Check</span>
-        <span className="sm:hidden">Check</span>
-      </Link>
-
-      <Link
-        href="/doctor"
-        className={`px-2 sm:px-4 py-2 rounded-md font-medium transition-all duration-150 whitespace-nowrap text-sm sm:text-base ${
-          isActive('/doctor')
-            ? 'bg-blue-600 text-white shadow-sm'
-            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-        }`}
-      >
-        Doctor
-      </Link>
-
-      <Link
-        href="/about"
-        className={`px-2 sm:px-4 py-2 rounded-md font-medium transition-all duration-150 whitespace-nowrap text-sm sm:text-base ${
-          isActive('/about')
-            ? 'bg-blue-600 text-white shadow-sm'
-            : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-        }`}
-      >
-        About
-      </Link>
-    </div>
-  );
+  const linkClass = (href: string, extra?: string) =>
+    cn(
+      "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+      isActive(href) ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+      extra
+    );
 
   return (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4">
-        <div className="flex items-center justify-between gap-2 sm:gap-4">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 hover:opacity-80 transition-opacity duration-150 flex-shrink-0">
-            <div className="w-8 sm:w-10 h-8 sm:h-10 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
-              <span className="text-white text-lg sm:text-xl font-bold">D</span>
-            </div>
-            <div className="hidden sm:block">
-              <h1 className="text-lg sm:text-2xl font-bold text-gray-900">DiabeTwin</h1>
-              <p className="text-xs text-gray-500">Health AI</p>
-            </div>
-          </Link>
+    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/90 backdrop-blur">
+      <nav aria-label="Main" className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <Link href="/" className="rounded-lg">
+          <Logo />
+        </Link>
 
-          {/* Navigation Links - only rendered after mount to prevent hydration mismatch */}
-          {mounted ? navLinks : <div className="w-32 sm:w-96 h-10" />}
-        </div>
-      </div>
-    </nav>
+        <ul className="hidden items-center gap-1 md:flex">
+          {NAV_ITEMS.map((item) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={isActive(item.href) ? "page" : undefined}
+                className={linkClass(item.href)}
+              >
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+
+        <button
+          type="button"
+          aria-expanded={isMenuOpen}
+          aria-controls="mobile-menu"
+          aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+          onClick={() => setIsMenuOpen((open) => !open)}
+          className="inline-flex size-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 md:hidden"
+        >
+          {isMenuOpen ? <X className="size-5" aria-hidden="true" /> : <Menu className="size-5" aria-hidden="true" />}
+        </button>
+      </nav>
+
+      {isMenuOpen && (
+        <ul id="mobile-menu" className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+          {NAV_ITEMS.map((item) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={isActive(item.href) ? "page" : undefined}
+                onClick={() => setIsMenuOpen(false)}
+                className={linkClass(item.href, "block py-3")}
+              >
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </header>
   );
 }

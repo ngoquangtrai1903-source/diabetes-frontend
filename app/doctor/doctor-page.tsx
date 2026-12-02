@@ -1,123 +1,84 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Navigation } from "@/components/Navigation";
-import { EnhancedResultsDisplay } from "@/components/EnhancedResultsDisplay";
-import { PatientForm } from "@/components/PatientForm";
+import { useEffect, useState } from "react";
+import { Stethoscope } from "lucide-react";
+import { EnhancedResultsDisplay, type AssessmentResults } from "@/components/EnhancedResultsDisplay";
+import { PatientForm, type PatientFormValues } from "@/components/PatientForm";
+import { Alert } from "@/components/ui/Alert";
+import { Badge } from "@/components/ui/Badge";
 import { predictClinical } from "@/lib/api";
+import { calculateBmi } from "@/lib/bmi";
+import type { RiskLevel } from "@/lib/risk";
+
+function toClinicalRiskLevel(probabilityPercent: number): RiskLevel {
+  if (probabilityPercent > 70) return "high";
+  if (probabilityPercent > 30) return "medium";
+  return "low";
+}
 
 export default function DoctorPage() {
-  const [results, setResults] = useState<any>(null);
+  const [results, setResults] = useState<AssessmentResults | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Scroll to top when results are displayed
   useEffect(() => {
-    if (results) {
-      window.scrollTo(0, 0);
-    }
+    if (results) window.scrollTo(0, 0);
   }, [results]);
 
-  const handleAnalyze = async (formData: any) => {
+  const handleAnalyze = async (values: PatientFormValues) => {
     setIsAnalyzing(true);
-    
-    try {
-      // Map form data to clinical API format
-      const apiData = {
-        gender: formData.gender || 'Male',
-        age: parseInt(formData.age) || 0,
-        smoking_history: formData.smoking || 'never',
-        hypertension: formData.hypertension ? 1 : 0,
-        heart_disease: formData.heart_disease ? 1 : 0,
-        bmi: parseFloat(formData.bmi) || 0,
-        hba1c: parseFloat(formData.hba1c) || 0,
-        glucose: parseInt(formData.glucose) || 0,
-      };
+    setErrorMessage(null);
 
-      // Call backend clinical API
-      const response = await predictClinical(apiData);
-      
-      // Transform backend response to match UI expectations
-      const transformedResults = {
+    try {
+      const response = await predictClinical({
+        gender: values.gender || "Male",
+        age: values.age || 0,
+        smoking_history: values.smoking || "never",
+        hypertension: values.hypertension ? 1 : 0,
+        heart_disease: values.heart_disease ? 1 : 0,
+        bmi: calculateBmi(values.height, values.weight),
+        hba1c: values.hba1c || 0,
+        glucose: values.glucose || 0,
+      });
+
+      setResults({
         probability: response.probability / 100,
         conclusion: response.status,
-        riskLevel: response.probability > 70 ? "high" : response.probability > 30 ? "medium" : "low",
+        riskLevel: toClinicalRiskLevel(response.probability),
         impacts: response.impacts || [],
-        aiAdvice: response.ai_advice || ""
-      };
-      
-      setResults(transformedResults);
+        aiAdvice: response.ai_advice || "",
+      });
     } catch (error) {
-      console.error('Error:', error);
-      // Fallback to mock data if API fails
-      const mockResults = {
-        probability: 0.42,
-        conclusion: formData.hba1c > 6.5 ? "POSITIVE" : "NEGATIVE",
-        riskLevel: formData.hba1c > 7 ? "high" : formData.hba1c > 5.7 ? "medium" : "low",
-        impacts: [
-          { feature: "HbA1c", impact: formData.hba1c > 6 ? 12.5 : -3.2 },
-          { feature: "Blood Glucose", impact: formData.glucose > 120 ? 8.3 : -2.1 },
-          { feature: "BMI", impact: formData.bmi > 25 ? 5.7 : -1.5 },
-          { feature: "Age", impact: formData.age > 50 ? 4.2 : -0.8 },
-          { feature: "Smoking", impact: formData.smoking !== "never" ? 3.8 : -0.5 },
-          { feature: "Blood Pressure", impact: formData.hypertension ? 2.9 : -0.3 },
-          { feature: "Heart Disease", impact: formData.heart_disease ? 2.1 : -0.2 },
-          { feature: "Gender", impact: 0.5 }
-        ],
-        aiAdvice: `Based on my analysis, the patient has ${formData.hba1c > 7 ? "high" : "moderate"} diabetes risk. 
-
-**3 Important Recommendations:**
-
-1. **HbA1c Control:** Current HbA1c level is ${formData.hba1c}% ${formData.hba1c > 6.5 ? "higher than normal threshold" : "needs monitoring"}. Should maintain low-sugar and low-refined-carb diet.
-
-2. **Weight Management:** BMI ${formData.bmi} ${formData.bmi > 25 ? "indicates overweight" : "is at good level"}. Increase physical activity to 150 minutes/week.
-
-3. **Regular Monitoring:** ${formData.hba1c > 6.5 ? "Should have check-ups every 3 months" : "Recheck after 6 months"} and maintain healthy lifestyle.`
-      };
-      setResults(mockResults);
+      console.error("Clinical prediction error:", error);
+      setErrorMessage(
+        "The clinical analysis could not be completed. Check that the backend is running, then try again. No result has been generated."
+      );
+    } finally {
+      setIsAnalyzing(false);
     }
-    
-    setIsAnalyzing(false);
   };
 
   return (
-    <div className="min-h-screen bg-white">
-      <Navigation />
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+      <header className="mb-8">
+        <Badge tone="blue">
+          <Stethoscope className="size-3.5" aria-hidden="true" />
+          Clinician mode
+        </Badge>
+        <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">Clinical risk assessment</h1>
+        <p className="mt-3 max-w-2xl text-lg leading-relaxed text-slate-600">
+          Enter the patient’s clinical measurements to generate an AI-supported risk estimate with factor-level
+          explanations.
+        </p>
+      </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-6 py-12">
-        <div className="mb-12 text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-700 rounded-md text-sm font-medium mb-4">
-            <span>👨‍⚕️</span>
-            <span>Doctor Mode</span>
-          </div>
-          <h2 className="text-4xl font-bold text-gray-900 mb-3">
-            Professional Clinical Diagnosis
-          </h2>
-          <p className="text-gray-600 text-lg">
-            Advanced AI technology for accurate diabetes risk assessment
-          </p>
-        </div>
+      {errorMessage && <Alert className="mb-6">{errorMessage}</Alert>}
 
-        {!results ? (
-          <PatientForm onSubmit={handleAnalyze} isLoading={isAnalyzing} />
-        ) : (
-          <EnhancedResultsDisplay 
-            results={results} 
-            onReset={() => setResults(null)}
-            isDoctorMode={true}
-          />
-        )}
-      </main>
-
-      {/* Footer */}
-      <footer className="mt-16 border-t border-gray-200 bg-gray-50 py-8">
-        <div className="max-w-7xl mx-auto px-6 text-center text-gray-600">
-          <p>© 2026 DiabeTwin - AI-Powered Health Assessment</p>
-          <p className="text-sm mt-2">
-            Results are for reference only. Please consult with healthcare professionals for medical advice.
-          </p>
-        </div>
-      </footer>
+      {results ? (
+        <EnhancedResultsDisplay results={results} onReset={() => setResults(null)} isDoctorMode />
+      ) : (
+        <PatientForm onSubmit={handleAnalyze} isLoading={isAnalyzing} />
+      )}
     </div>
   );
 }

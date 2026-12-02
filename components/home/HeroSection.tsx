@@ -1,0 +1,56 @@
+import Link from "next/link";
+import { ArrowRight, Check, Sparkles } from "lucide-react";
+import { HeroImage } from "@/components/home/HeroImage";
+import { Badge } from "@/components/ui/Badge";
+import { buttonClasses } from "@/components/ui/Button";
+
+const TRUST_POINTS = [
+  "About two minutes to complete",
+  "Explains every factor behind the result",
+  "Works on phone, tablet, and desktop",
+];
+
+export function HeroSection() {
+  return (
+    <section className="border-b border-slate-200 bg-white">
+      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-2 lg:gap-16">
+        <div className="animate-fade-in-up">
+          <Badge tone="blue">
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            AI-Powered Health Assessment
+          </Badge>
+
+          <h1 className="mt-6 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
+            Know your diabetes risk, <span className="text-blue-600">clearly.</span>
+          </h1>
+
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
+            Answer a short set of questions about your health and lifestyle. DiabeTwin estimates your risk with AI and
+            explains which factors matter most.
+          </p>
+
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Link href="/user-prediction" className={buttonClasses({ size: "lg" })}>
+              Check my risk
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link href="/doctor" className={buttonClasses({ variant: "secondary", size: "lg" })}>
+              Clinician portal
+            </Link>
+          </div>
+
+          <ul className="mt-8 flex flex-col gap-2 text-sm text-slate-600 sm:flex-row sm:flex-wrap sm:gap-x-6">
+            {TRUST_POINTS.map((point) => (
+              <li key={point} className="flex items-center gap-2">
+                <Check className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <HeroImage />
+      </div>
+    </section>
+  );
+}

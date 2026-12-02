@@ -1,108 +1,135 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
+import { useId, useState } from "react";
+import { ChevronDown, ShieldCheck, TriangleAlert, type LucideIcon } from "lucide-react";
+import { Card } from "@/components/ui/Card";
+import { cn } from "@/lib/cn";
+import type { FeatureImpact } from "@/lib/risk";
 
 interface FactorsOverviewProps {
-  impacts: Array<{ feature: string; impact: number }>;
+  impacts: FeatureImpact[];
+}
+
+const GROUP_TONES = {
+  rose: {
+    panel: "border-rose-200 bg-rose-50 hover:bg-rose-100/70",
+    accent: "text-rose-700",
+    icon: "bg-white text-rose-600",
+    row: "border-rose-100",
+  },
+  emerald: {
+    panel: "border-emerald-200 bg-emerald-50 hover:bg-emerald-100/70",
+    accent: "text-emerald-700",
+    icon: "bg-white text-emerald-600",
+    row: "border-emerald-100",
+  },
+} as const;
+
+interface FactorGroupProps {
+  title: string;
+  icon: LucideIcon;
+  tone: keyof typeof GROUP_TONES;
+  count: number;
+  subtitle: string;
+  items: FeatureImpact[];
+  emptyText: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}
+
+function FactorGroup({ title, icon: Icon, tone, count, subtitle, items, emptyText, isOpen, onToggle }: FactorGroupProps) {
+  const listId = useId();
+  const styles = GROUP_TONES[tone];
+
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={listId}
+        onClick={onToggle}
+        className={cn("flex w-full items-center justify-between gap-4 rounded-xl border p-4 text-left transition-colors", styles.panel)}
+      >
+        <span className="flex items-center gap-3">
+          <span className={cn("flex size-10 items-center justify-center rounded-lg", styles.icon)}>
+            <Icon className="size-5" aria-hidden="true" />
+          </span>
+          <span>
+            <span className={cn("block text-xs font-semibold uppercase tracking-wide", styles.accent)}>{title}</span>
+            <span className="block text-2xl font-bold tabular-nums text-slate-900">{count}</span>
+          </span>
+        </span>
+        <span className="flex items-center gap-2 text-right">
+          <span className="hidden text-xs text-slate-600 sm:block">{subtitle}</span>
+          <ChevronDown
+            className={cn("size-5 text-slate-500 transition-transform", isOpen && "rotate-180")}
+            aria-hidden="true"
+          />
+        </span>
+      </button>
+
+      {isOpen && (
+        <ul id={listId} className="mt-2 space-y-2">
+          {items.length > 0 ? (
+            items.map((factor, index) => (
+              <li
+                key={`${factor.feature}-${index}`}
+                className={cn("flex items-center justify-between gap-3 rounded-lg border bg-white px-3 py-2", styles.row)}
+              >
+                <span className="text-sm font-medium text-slate-900">{factor.feature}</span>
+                <span className={cn("text-sm font-semibold tabular-nums", styles.accent)}>
+                  {factor.impact > 0 ? "+" : ""}
+                  {factor.impact.toFixed(1)}%
+                </span>
+              </li>
+            ))
+          ) : (
+            <li className="px-3 py-2 text-sm text-slate-600">{emptyText}</li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export function FactorsOverview({ impacts }: FactorsOverviewProps) {
-  const [expandedRisk, setExpandedRisk] = useState(false);
-  const [expandedProtective, setExpandedProtective] = useState(false);
+  const [isRiskOpen, setIsRiskOpen] = useState(false);
+  const [isProtectiveOpen, setIsProtectiveOpen] = useState(false);
 
-  const riskFactorsList = impacts
-    .filter((i) => i.impact > 0)
-    .sort((a, b) => b.impact - a.impact);
-  
-  const protectiveFactorsList = impacts
-    .filter((i) => i.impact < 0)
-    .sort((a, b) => a.impact - b.impact);
+  const riskFactors = impacts.filter((item) => item.impact > 0).sort((a, b) => b.impact - a.impact);
+  const protectiveFactors = impacts.filter((item) => item.impact < 0).sort((a, b) => a.impact - b.impact);
 
-  const riskCount = riskFactorsList.length;
-  const protectiveCount = protectiveFactorsList.length;
-
-  const avgRiskImpact =
-    riskFactorsList.reduce((sum, i) => sum + i.impact, 0) / Math.max(riskCount, 1);
+  const averageRiskImpact =
+    riskFactors.reduce((sum, item) => sum + item.impact, 0) / Math.max(riskFactors.length, 1);
 
   return (
-    <div className="bg-white rounded-xl shadow-md border border-gray-200 p-6 space-y-4">
-      <h3 className="text-lg font-bold text-gray-900">Factor Summary</h3>
+    <Card className="p-6">
+      <h3 className="text-base font-semibold text-slate-900">Factor summary</h3>
 
-      {/* Risk Factors - Expandable */}
-      <button
-        onClick={() => setExpandedRisk(!expandedRisk)}
-        className="w-full text-left bg-red-50 hover:bg-red-100 rounded-lg p-4 border border-red-200 transition-colors"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">⚠️</span>
-            <div>
-              <p className="text-xs text-red-600 font-semibold uppercase tracking-wide">Risk Factors</p>
-              <p className="text-2xl font-bold text-red-700 mt-1">{riskCount}</p>
-            </div>
-          </div>
-          <span className={`text-xl text-red-600 transition-transform ${expandedRisk ? 'rotate-180' : ''}`}>
-            ▼
-          </span>
-        </div>
-        {!expandedRisk && (
-          <p className="text-xs text-red-600 mt-2">Avg impact: {avgRiskImpact.toFixed(1)}%</p>
-        )}
-      </button>
-
-      {/* Risk Factors List - Expanded */}
-      {expandedRisk && (
-        <div className="bg-red-50 rounded-lg p-4 border border-red-200 space-y-2 ml-2">
-          {riskFactorsList.length > 0 ? (
-            riskFactorsList.map((factor, idx) => (
-              <div key={idx} className="flex items-center justify-between p-2 bg-white rounded border border-red-100">
-                <span className="text-sm font-medium text-gray-900">{factor.feature}</span>
-                <span className="text-sm font-bold text-red-600">+{factor.impact.toFixed(1)}%</span>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-red-600 text-center py-2">No risk factors detected</p>
-          )}
-        </div>
-      )}
-
-      {/* Protective Factors - Expandable */}
-      <button
-        onClick={() => setExpandedProtective(!expandedProtective)}
-        className="w-full text-left bg-emerald-50 hover:bg-emerald-100 rounded-lg p-4 border border-emerald-200 transition-colors"
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">🛡️</span>
-            <div>
-              <p className="text-xs text-emerald-600 font-semibold uppercase tracking-wide">Protective Factors</p>
-              <p className="text-2xl font-bold text-emerald-700 mt-1">{protectiveCount}</p>
-            </div>
-          </div>
-          <span className={`text-xl text-emerald-600 transition-transform ${expandedProtective ? 'rotate-180' : ''}`}>
-            ▼
-          </span>
-        </div>
-        {!expandedProtective && (
-          <p className="text-xs text-emerald-600 mt-2">Good lifestyle choices detected</p>
-        )}
-      </button>
-
-      {/* Protective Factors List - Expanded */}
-      {expandedProtective && (
-        <div className="bg-emerald-50 rounded-lg p-4 border border-emerald-200 space-y-2 ml-2">
-          {protectiveFactorsList.length > 0 ? (
-            protectiveFactorsList.map((factor, idx) => (
-              <div key={idx} className="flex items-center justify-between p-2 bg-white rounded border border-emerald-100">
-                <span className="text-sm font-medium text-gray-900">{factor.feature}</span>
-                <span className="text-sm font-bold text-emerald-600">{factor.impact.toFixed(1)}%</span>
-              </div>
-            ))
-          ) : (
-            <p className="text-sm text-emerald-600 text-center py-2">No protective factors detected</p>
-          )}
-        </div>
-      )}
-    </div>
+      <div className="mt-4 space-y-3">
+        <FactorGroup
+          title="Risk factors"
+          icon={TriangleAlert}
+          tone="rose"
+          count={riskFactors.length}
+          subtitle={`Average impact +${averageRiskImpact.toFixed(1)}%`}
+          items={riskFactors}
+          emptyText="No risk factors detected"
+          isOpen={isRiskOpen}
+          onToggle={() => setIsRiskOpen((open) => !open)}
+        />
+        <FactorGroup
+          title="Protective factors"
+          icon={ShieldCheck}
+          tone="emerald"
+          count={protectiveFactors.length}
+          subtitle="Healthy choices detected"
+          items={protectiveFactors}
+          emptyText="No protective factors detected"
+          isOpen={isProtectiveOpen}
+          onToggle={() => setIsProtectiveOpen((open) => !open)}
+        />
+      </div>
+    </Card>
   );
 }

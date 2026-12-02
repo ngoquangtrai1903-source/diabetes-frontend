@@ -1,413 +1,275 @@
 "use client";
 
 import { useState } from "react";
+import { LoaderCircle, Sparkles } from "lucide-react";
+import { BmiSummary } from "@/components/BmiSummary";
+import { ChoiceGroup } from "@/components/forms/ChoiceGroup";
+import { NumberField } from "@/components/forms/NumberField";
+import { SelectField } from "@/components/forms/SelectField";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { calculateBmi } from "@/lib/bmi";
+
+export interface PatientFormValues {
+  gender: string;
+  age: number;
+  smoking: string;
+  hypertension: boolean;
+  heart_disease: boolean;
+  height: number;
+  weight: number;
+  hba1c: number;
+  glucose: number;
+}
 
 interface PatientFormProps {
-  onSubmit: (data: any) => void;
+  onSubmit: (values: PatientFormValues) => void;
   isLoading: boolean;
 }
 
-export function PatientForm({ onSubmit, isLoading }: PatientFormProps) {
-  const [formData, setFormData] = useState({
-    gender: "Male",
-    age: 45,
-    smoking: "never",
-    hypertension: false,
-    heart_disease: false,
-    height: 1.70, // height in meters
-    weight: 70, // weight in kg
-    hba1c: 5.5,
-    glucose: 100
-  });
+const INITIAL_VALUES: PatientFormValues = {
+  gender: "Male",
+  age: 45,
+  smoking: "never",
+  hypertension: false,
+  heart_disease: false,
+  height: 1.7,
+  weight: 70,
+  hba1c: 5.5,
+  glucose: 100,
+};
 
+const GENDER_OPTIONS = [
+  { value: "Male", label: "Male" },
+  { value: "Female", label: "Female" },
+  { value: "Other", label: "Other" },
+];
+
+const SMOKING_OPTIONS = [
+  { value: "never", label: "Never" },
+  { value: "former", label: "Former" },
+  { value: "current", label: "Current" },
+  { value: "ever", label: "Sometimes" },
+  { value: "not current", label: "Not current" },
+  { value: "No Info", label: "Unknown" },
+];
+
+const YES_NO_OPTIONS = [
+  { value: 0, label: "No" },
+  { value: 1, label: "Yes" },
+];
+
+function isOutOfRange(value: number, min: number, max: number): boolean {
+  return Number.isNaN(value) || value < min || value > max;
+}
+
+function getHba1cStatus(hba1c: number): { label: string; className: string } {
+  if (hba1c < 5.7) return { label: "Normal", className: "text-emerald-700" };
+  if (hba1c < 6.5) return { label: "Prediabetes range", className: "text-amber-800" };
+  return { label: "High-risk range", className: "text-rose-700" };
+}
+
+function getGlucoseStatus(glucose: number): { label: string; className: string } {
+  if (glucose < 100) return { label: "Normal", className: "text-emerald-700" };
+  if (glucose < 126) return { label: "Prediabetes range", className: "text-amber-800" };
+  return { label: "Diabetes range", className: "text-rose-700" };
+}
+
+function validateValues(values: PatientFormValues): string[] {
+  const errors: string[] = [];
+
+  if (isOutOfRange(values.height, 0.5, 2.5)) errors.push("Height must be between 0.5 m and 2.5 m.");
+  if (isOutOfRange(values.weight, 20, 300)) errors.push("Weight must be between 20 kg and 300 kg.");
+  if (isOutOfRange(values.age, 0, 120)) errors.push("Age must be between 0 and 120 years.");
+  if (isOutOfRange(values.hba1c, 3, 15)) errors.push("HbA1c must be between 3% and 15%.");
+  if (isOutOfRange(values.glucose, 50, 500)) errors.push("Blood glucose must be between 50 and 500 mg/dL.");
+
+  return errors;
+}
+
+export function PatientForm({ onSubmit, isLoading }: PatientFormProps) {
+  const [values, setValues] = useState<PatientFormValues>(INITIAL_VALUES);
   const [errors, setErrors] = useState<string[]>([]);
 
-  // Calculate BMI from height and weight
-  const calculateBMI = (height: number, weight: number): number => {
-    if (height <= 0 || weight <= 0) return 0;
-    return Number((weight / (height * height)).toFixed(1));
+  const updateValue = <K extends keyof PatientFormValues>(field: K, value: PatientFormValues[K]) => {
+    setValues((previous) => ({ ...previous, [field]: value }));
+    if (errors.length > 0) setErrors([]);
   };
 
-  const currentBMI = calculateBMI(formData.height, formData.weight);
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    // Validate form
-    const validationErrors = validateForm();
-    if (validationErrors.length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
-    
-    // Clear errors if validation passes
-    setErrors([]);
-    
-    // Calculate BMI before submitting
-    const calculatedBMI = calculateBMI(formData.height, formData.weight);
-    onSubmit({
-      ...formData,
-      bmi: calculatedBMI
-    });
+    const validationErrors = validateValues(values);
+    setErrors(validationErrors);
+    if (validationErrors.length > 0) return;
+
+    onSubmit(values);
   };
 
-  const updateField = (field: string, value: any) => {
-    // Allow all input but track validation state
-    setFormData(prev => ({ ...prev, [field]: value }));
-    
-    // Clear errors when user starts typing
-    if (errors.length > 0) {
-      setErrors([]);
-    }
-  };
-
-  const validateForm = () => {
-    const errors: string[] = [];
-    
-    // Validate height
-    if (!formData.height || formData.height < 0.5 || formData.height > 2.5) {
-      errors.push("Height must be between 0.5m and 2.5m");
-    }
-    
-    // Validate weight
-    if (!formData.weight || formData.weight < 20 || formData.weight > 300) {
-      errors.push("Weight must be between 20kg and 300kg");
-    }
-    
-    // Validate age
-    if (!formData.age || formData.age < 0 || formData.age > 120) {
-      errors.push("Age must be between 0 and 120");
-    }
-    
-    // Validate HbA1c
-    if (!formData.hba1c || formData.hba1c < 3 || formData.hba1c > 15) {
-      errors.push("HbA1c must be between 3% and 15%");
-    }
-    
-    // Validate glucose
-    if (!formData.glucose || formData.glucose < 50 || formData.glucose > 500) {
-      errors.push("Blood glucose must be between 50 and 500 mg/dL");
-    }
-    
-    return errors;
-  };
+  const bmi = calculateBmi(values.height, values.weight);
+  const hba1cStatus = getHba1cStatus(values.hba1c);
+  const glucoseStatus = getGlucoseStatus(values.glucose);
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
-        {/* Form Header */}
-        <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 sm:px-8 py-6 sm:py-8">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
-              <span className="text-3xl sm:text-4xl">📋</span>
-            </div>
-            <div>
-              <h3 className="text-2xl sm:text-3xl font-bold text-white">Patient Information</h3>
-              <p className="text-blue-100 text-sm sm:text-base mt-1">Comprehensive health assessment form</p>
-            </div>
-          </div>
+    <form onSubmit={handleSubmit} noValidate aria-labelledby="patient-form-heading">
+      <Card className="overflow-hidden">
+        <div className="border-b border-slate-200 p-6 sm:p-8">
+          <h2 id="patient-form-heading" className="text-lg font-semibold text-slate-900">
+            Patient information
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">Complete all sections. Values are checked before analysis.</p>
         </div>
 
-        {/* Form Content */}
-        <div className="p-6 sm:p-8 space-y-8">
-          {/* Error Display */}
+        <div className="space-y-10 p-6 sm:p-8">
           {errors.length > 0 && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-              <div className="flex items-start gap-3">
-                <span className="text-red-600 text-xl">⚠️</span>
-                <div>
-                  <h4 className="text-red-800 font-semibold mb-2">Please check the following information:</h4>
-                  <ul className="space-y-1">
-                    {errors.map((error, index) => (
-                      <li key={index} className="text-red-700 text-sm">• {error}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
+            <Alert>
+              <p className="font-semibold">Please check the following information:</p>
+              <ul className="list-disc space-y-1 pl-5">
+                {errors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            </Alert>
           )}
-          {/* Personal Information Section */}
-          <div className="space-y-6">
-            <div className="flex items-center gap-3 pb-2 border-b border-gray-200">
-              <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
-                <span className="text-blue-600 font-semibold text-sm">1</span>
+
+          <FormSection step={1} title="Personal information">
+            <div className="grid gap-6 md:grid-cols-3">
+              <SelectField
+                label="Gender"
+                value={values.gender}
+                options={GENDER_OPTIONS}
+                onChange={(value) => updateValue("gender", value)}
+              />
+              <NumberField
+                label="Age (years)"
+                min={0}
+                max={100}
+                step={1}
+                value={values.age}
+                errorMessage={isOutOfRange(values.age, 0, 120) ? "Enter an age between 0 and 120." : undefined}
+                onChange={(value) => updateValue("age", value)}
+              />
+              <SelectField
+                label="Smoking history"
+                value={values.smoking}
+                options={SMOKING_OPTIONS}
+                onChange={(value) => updateValue("smoking", value)}
+              />
+            </div>
+          </FormSection>
+
+          <FormSection step={2} title="Medical history">
+            <div className="grid gap-6 md:grid-cols-2">
+              <ChoiceGroup
+                legend="High blood pressure"
+                options={YES_NO_OPTIONS}
+                value={values.hypertension ? 1 : 0}
+                onChange={(value) => updateValue("hypertension", value === 1)}
+              />
+              <ChoiceGroup
+                legend="Heart disease"
+                options={YES_NO_OPTIONS}
+                value={values.heart_disease ? 1 : 0}
+                onChange={(value) => updateValue("heart_disease", value === 1)}
+              />
+            </div>
+          </FormSection>
+
+          <FormSection step={3} title="Physical measurements">
+            <div className="grid gap-6 md:grid-cols-3">
+              <NumberField
+                label="Height (m)"
+                hint="Range 0.5 to 2.5"
+                min={0.5}
+                max={2.5}
+                step={0.01}
+                value={values.height}
+                errorMessage={isOutOfRange(values.height, 0.5, 2.5) ? "Height must be between 0.5 and 2.5 m." : undefined}
+                onChange={(value) => updateValue("height", value)}
+              />
+              <NumberField
+                label="Weight (kg)"
+                hint="Range 20 to 300"
+                min={20}
+                max={300}
+                step={0.5}
+                value={values.weight}
+                errorMessage={isOutOfRange(values.weight, 20, 300) ? "Weight must be between 20 and 300 kg." : undefined}
+                onChange={(value) => updateValue("weight", value)}
+              />
+              <div className="flex items-end">
+                <BmiSummary bmi={bmi} />
               </div>
-              <h4 className="text-lg font-semibold text-gray-900">Personal Information</h4>
             </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <FormField label="Gender" icon="👤">
-                <select
-                  value={formData.gender}
-                  onChange={(e) => updateField("gender", e.target.value)}
-                  className="form-input w-full text-sm sm:text-base"
-                >
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                  <option value="Other">Other</option>
-                </select>
-              </FormField>
+          </FormSection>
 
-              <FormField label="Age" icon="🎂">
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={formData.age}
-                  onChange={(e) => updateField("age", parseInt(e.target.value))}
-                  className="form-input w-full text-sm sm:text-base"
-                />
-                <div className="mt-2 flex justify-between text-xs text-gray-500">
-                  <span>0 years</span>
-                  <span>100 years</span>
-                </div>
-              </FormField>
-
-              <FormField label="Smoking History" icon="🚬">
-                <select
-                  value={formData.smoking}
-                  onChange={(e) => updateField("smoking", e.target.value)}
-                  className="form-input w-full text-sm sm:text-base"
-                >
-                  <option value="never">Never</option>
-                  <option value="former">Former</option>
-                  <option value="current">Current</option>
-                  <option value="ever">Sometimes</option>
-                  <option value="not current">Not Current</option>
-                  <option value="No Info">Unknown</option>
-                </select>
-              </FormField>
-            </div>
-          </div>
-
-          {/* Medical History Section */}
-          <div className="space-y-6">
-            <div className="flex items-center gap-3 pb-2 border-b border-gray-200">
-              <div className="w-8 h-8 bg-amber-100 rounded-lg flex items-center justify-center">
-                <span className="text-amber-600 font-semibold text-sm">2</span>
-              </div>
-              <h4 className="text-lg font-semibold text-gray-900">Medical History</h4>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField label="High Blood Pressure" icon="❤️">
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-3 cursor-pointer flex-1 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
-                    <input
-                      type="radio"
-                      checked={!formData.hypertension}
-                      onChange={() => updateField("hypertension", false)}
-                      className="form-radio"
-                    />
-                    <span className="text-gray-700 font-medium">No</span>
-                  </label>
-                  <label className="flex items-center gap-3 cursor-pointer flex-1 p-3 rounded-lg border border-gray-200 hover:bg-red-50 transition-colors">
-                    <input
-                      type="radio"
-                      checked={formData.hypertension}
-                      onChange={() => updateField("hypertension", true)}
-                      className="form-radio"
-                    />
-                    <span className="text-gray-700 font-medium">Yes</span>
-                  </label>
-                </div>
-              </FormField>
-
-              <FormField label="Heart Disease" icon="💔">
-                <div className="flex gap-4">
-                  <label className="flex items-center gap-3 cursor-pointer flex-1 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors">
-                    <input
-                      type="radio"
-                      checked={!formData.heart_disease}
-                      onChange={() => updateField("heart_disease", false)}
-                      className="form-radio"
-                    />
-                    <span className="text-gray-700 font-medium">No</span>
-                  </label>
-                  <label className="flex items-center gap-3 cursor-pointer flex-1 p-3 rounded-lg border border-gray-200 hover:bg-red-50 transition-colors">
-                    <input
-                      type="radio"
-                      checked={formData.heart_disease}
-                      onChange={() => updateField("heart_disease", true)}
-                      className="form-radio"
-                    />
-                    <span className="text-gray-700 font-medium">Yes</span>
-                  </label>
-                </div>
-              </FormField>
-            </div>
-          </div>
-
-          {/* Physical Measurements Section */}
-          <div className="space-y-6">
-            <div className="flex items-center gap-3 pb-2 border-b border-gray-200">
-              <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
-                <span className="text-green-600 font-semibold text-sm">3</span>
-              </div>
-              <h4 className="text-lg font-semibold text-gray-900">Physical Measurements</h4>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <FormField label="Height (meters)" icon="📏">
-                <input
-                  type="number"
-                  min="0.5"
-                  max="2.5"
-                  step="0.01"
-                  value={formData.height}
-                  onChange={(e) => updateField("height", parseFloat(e.target.value))}
-                  className={`form-input w-full text-sm sm:text-base ${
-                    formData.height && (formData.height < 0.5 || formData.height > 2.5) 
-                      ? 'border-red-300 focus:border-red-500' 
-                      : ''
-                  }`}
-                  placeholder="1.70"
-                />
-                <div className="mt-2 flex justify-between text-xs text-gray-500">
-                  <span>0.5m</span>
-                  <span>2.5m</span>
-                </div>
-                {formData.height && (formData.height < 0.5 || formData.height > 2.5) && (
-                  <p className="mt-1 text-xs text-red-600">⚠️ Chiều cao không hợp lệ (0.5m - 2.5m)</p>
-                )}
-              </FormField>
-
-              <FormField label="Weight (kg)" icon="⚖️">
-                <input
-                  type="number"
-                  min="20"
-                  max="300"
-                  step="0.5"
-                  value={formData.weight}
-                  onChange={(e) => updateField("weight", parseFloat(e.target.value))}
-                  className={`form-input w-full text-sm sm:text-base ${
-                    formData.weight && (formData.weight < 20 || formData.weight > 300) 
-                      ? 'border-red-300 focus:border-red-500' 
-                      : ''
-                  }`}
-                  placeholder="70"
-                />
-                <div className="mt-2 flex justify-between text-xs text-gray-500">
-                  <span>20kg</span>
-                  <span>300kg</span>
-                </div>
-                {formData.weight && (formData.weight < 20 || formData.weight > 300) && (
-                  <p className="mt-1 text-xs text-red-600">⚠️ Cân nặng không hợp lệ (20kg - 300kg)</p>
-                )}
-              </FormField>
-
-              <FormField label="BMI Status" icon="📊">
-                <div className="p-4 bg-gradient-to-r from-emerald-50 to-red-50 rounded-lg border border-emerald-200">
-                  <div className="text-center">
-                    <p className="text-2xl font-bold text-gray-900">{currentBMI}</p>
-                    <p className={`text-sm font-medium mt-1 ${
-                      currentBMI < 18.5 ? 'text-blue-600' :
-                      currentBMI < 25 ? 'text-green-600' :
-                      currentBMI < 30 ? 'text-yellow-600' :
-                      'text-red-600'
-                    }`}>
-                      {currentBMI < 18.5 ? 'Underweight' :
-                       currentBMI < 25 ? 'Normal' :
-                       currentBMI < 30 ? 'Overweight' :
-                       'Obese'}
-                    </p>
-                  </div>
-                </div>
-              </FormField>
-            </div>
-          </div>
-
-          {/* Clinical Measurements Section */}
-          <div className="space-y-6">
-            <div className="flex items-center gap-3 pb-2 border-b border-gray-200">
-              <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
-                <span className="text-purple-600 font-semibold text-sm">4</span>
-              </div>
-              <h4 className="text-lg font-semibold text-gray-900">Clinical Measurements</h4>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField label="HbA1c Index (%)" icon="🩸">
-                <input
-                  type="number"
-                  min="3"
-                  max="15"
-                  step="0.1"
-                  value={formData.hba1c}
-                  onChange={(e) => updateField("hba1c", parseFloat(e.target.value))}
-                  className="form-input w-full text-sm sm:text-base"
-                />
-                <div className="mt-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                  <p className="text-sm text-blue-700 font-medium">
-                    {formData.hba1c < 5.7 ? "✅ Normal" : 
-                     formData.hba1c < 6.5 ? "⚠️ Prediabetes" : 
-                     "🔴 High Risk"}
+          <FormSection step={4} title="Clinical measurements">
+            <div className="grid gap-6 md:grid-cols-2">
+              <NumberField
+                label="HbA1c (%)"
+                min={3}
+                max={15}
+                step={0.1}
+                value={values.hba1c}
+                errorMessage={isOutOfRange(values.hba1c, 3, 15) ? "HbA1c must be between 3% and 15%." : undefined}
+                onChange={(value) => updateValue("hba1c", value)}
+                footer={
+                  <p className={`text-sm font-medium ${hba1cStatus.className}`} aria-live="polite">
+                    Status: {hba1cStatus.label}
                   </p>
-                </div>
-              </FormField>
-
-              <FormField label="Blood Glucose (mg/dL)" icon="🍬">
-                <input
-                  type="number"
-                  min="50"
-                  max="400"
-                  value={formData.glucose}
-                  onChange={(e) => updateField("glucose", parseInt(e.target.value))}
-                  className="form-input w-full text-sm sm:text-base"
-                />
-                <div className="mt-2 p-3 bg-pink-50 rounded-lg border border-pink-200">
-                  <p className="text-sm text-pink-700 font-medium">
-                    {formData.glucose < 100 ? "✅ Normal" : 
-                     formData.glucose < 126 ? "⚠️ Prediabetes" : 
-                     "🔴 Diabetes"}
+                }
+              />
+              <NumberField
+                label="Blood glucose (mg/dL)"
+                min={50}
+                max={500}
+                step={1}
+                value={values.glucose}
+                errorMessage={
+                  isOutOfRange(values.glucose, 50, 500) ? "Glucose must be between 50 and 500 mg/dL." : undefined
+                }
+                onChange={(value) => updateValue("glucose", value)}
+                footer={
+                  <p className={`text-sm font-medium ${glucoseStatus.className}`} aria-live="polite">
+                    Status: {glucoseStatus.label}
                   </p>
-                </div>
-              </FormField>
+                }
+              />
             </div>
-          </div>
+          </FormSection>
         </div>
 
-        {/* Submit Button */}
-        <div className="px-6 sm:px-8 pb-6 sm:pb-8">
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 rounded-xl font-bold text-lg shadow-lg hover:from-blue-700 hover:to-blue-800 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3 min-h-[56px]"
-          >
+        <div className="border-t border-slate-200 bg-slate-50 p-6 sm:p-8">
+          <Button type="submit" size="lg" disabled={isLoading} className="w-full">
             {isLoading ? (
               <>
-                <div className="w-6 h-6 border-3 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>Analyzing...</span>
+                <LoaderCircle className="size-5 motion-safe:animate-spin" aria-hidden="true" />
+                Analyzing…
               </>
             ) : (
               <>
-                <span className="text-2xl">🚀</span>
-                <span>Analyze Risk Assessment</span>
+                <Sparkles className="size-5" aria-hidden="true" />
+                Analyze risk assessment
               </>
             )}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
     </form>
   );
 }
 
-function FormField({ 
-  label, 
-  icon, 
-  children 
-}: { 
-  label: string; 
-  icon: string; 
-  children: React.ReactNode;
-}) {
+function FormSection({ step, title, children }: { step: number; title: string; children: React.ReactNode }) {
   return (
-    <div className="group">
-      <label className="block mb-3 text-sm font-semibold text-gray-700 flex items-center gap-2">
-        <span className="text-xl group-hover:scale-110 transition-transform">{icon}</span>
-        <span>{label}</span>
-      </label>
+    <section className="space-y-6">
+      <div className="flex items-center gap-3 border-b border-slate-200 pb-3">
+        <span className="flex size-7 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-blue-700">
+          {step}
+        </span>
+        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+      </div>
       {children}
-    </div>
+    </section>
   );
 }

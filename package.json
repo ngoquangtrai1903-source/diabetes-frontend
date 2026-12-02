@@ -10,6 +10,7 @@
     "postinstall": "pnpm ls sharp unrs-resolver || true"
   },
   "dependencies": {
+    "lucide-react": "^1.86.0",
     "next": "16.1.6",
     "react": "19.2.3",
     "react-dom": "19.2.3"
