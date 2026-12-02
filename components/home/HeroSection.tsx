@@ -1,6 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, Sparkles } from "lucide-react";
-import { HeroImage } from "@/components/home/HeroImage";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 
@@ -12,9 +12,22 @@ const TRUST_POINTS = [
 
 export function HeroSection() {
   return (
-    <section className="border-b border-slate-200 bg-white">
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-2 lg:gap-16">
-        <div className="animate-fade-in-up">
+    <section className="relative isolate flex min-h-[calc(100svh-4rem)] items-center overflow-hidden border-b border-slate-200 bg-white">
+      <Image
+        src="/images/healthy-lifestyle-hero.png"
+        alt=""
+        fill
+        priority
+        sizes="100vw"
+        className="-z-10 object-cover object-[80%_center]"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-white/85 lg:bg-transparent lg:bg-gradient-to-r lg:from-white lg:from-35% lg:via-white/85 lg:via-45% lg:to-transparent lg:to-65%"
+      />
+
+      <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+        <div className="max-w-2xl animate-fade-in-up">
           <Badge tone="blue">
             <Sparkles className="size-3.5" aria-hidden="true" />
             AI-Powered Health Assessment
@@ -48,8 +61,6 @@ export function HeroSection() {
             ))}
           </ul>
         </div>
-
-        <HeroImage />
       </div>
     </section>
   );
