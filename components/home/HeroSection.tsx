@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check, Sparkles } from "lucide-react";
-import { SamplePreviewCard } from "@/components/home/SamplePreviewCard";
+import { HeroImage } from "@/components/home/HeroImage";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 
@@ -49,7 +49,7 @@ export function HeroSection() {
           </ul>
         </div>
 
-        <SamplePreviewCard />
+        <HeroImage />
       </div>
     </section>
   );

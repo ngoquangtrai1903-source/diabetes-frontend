@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Activity, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+import { Logo } from "@/components/ui/Logo";
 import { cn } from "@/lib/cn";
 
 const NAV_ITEMS = [
@@ -29,11 +30,8 @@ export function Navigation() {
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/90 backdrop-blur">
       <nav aria-label="Main" className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link href="/" className="flex items-center gap-2.5 rounded-lg">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-blue-600 text-white">
-            <Activity className="size-5" aria-hidden="true" />
-          </span>
-          <span className="text-base font-bold tracking-tight text-slate-900">DiabeTwin</span>
+        <Link href="/" className="rounded-lg">
+          <Logo />
         </Link>
 
         <ul className="hidden items-center gap-1 md:flex">
